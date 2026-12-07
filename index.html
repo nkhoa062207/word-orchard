@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Orchard</title>
+<style>
+  /* The scene is designed on a 1366x768 canvas and scales to fit the window. */
+  :root{ --W:min(100vw, calc(100vh * 1366 / 768)); --ink:#161616; --muted:#6b6b6b; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:#fff url(assets/Ground.png) repeat-x left bottom;
+    background-size:auto calc(var(--W) * 134 / 1366);
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:var(--ink);
+    overflow:hidden;display:flex;align-items:flex-end;justify-content:center;
+  }
+
+  /* ---------- scene ---------- */
+  .stage{position:relative;width:var(--W);aspect-ratio:1366/768;flex:none}
+  .stage img{position:absolute;user-select:none;-webkit-user-drag:none;display:block}
+  #tree{left:29.65%;top:4.3%;width:41%}
+  #ground{left:0;top:82.55%;width:100%}
+  #items{position:absolute;inset:0;pointer-events:none}
+
+  .item{pointer-events:auto;cursor:pointer;translate:-50% -50%}
+  .item:hover{scale:1.12}
+  .tree-item{transform-origin:50% 0;animation:sway 4.5s ease-in-out infinite}
+  .tree-item:hover{filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))}
+  .ground-item{translate:-50% -100%;animation:drop .85s cubic-bezier(.3,.7,.4,1) both, glow 2.2s ease-in-out .9s infinite}
+  @keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+  @keyframes drop{
+    from{transform:translateY(-38vh) rotate(-70deg);opacity:0}
+    55%{opacity:1}
+    to{transform:none;opacity:1}
+  }
+  @keyframes glow{0%,100%{filter:none}50%{filter:drop-shadow(0 0 7px #ffd54f)}}
+
+  /* ---------- toolbar ---------- */
+  .toolbar{position:fixed;top:clamp(14px,5vh,48px);left:clamp(14px,5.6vw,80px);display:flex;flex-direction:column;gap:10px;z-index:5;width:clamp(150px,14.5vw,210px)}
+  .pill{
+    font-family:inherit;font-weight:700;font-size:clamp(15px,1.55vw,22px);line-height:1;padding:.75em 1em;border-radius:999px;
+    border:1.5px solid #111;background:#fff;color:#111;cursor:pointer;
+    box-shadow:0 5px 0 #111;position:relative;transition:transform .08s, box-shadow .08s;
+  }
+  .pill:hover{background:#f6fbf2}
+  .pill:active{transform:translateY(3px);box-shadow:0 2px 0 #111}
+  .pill .count{
+    position:absolute;top:-8px;right:-4px;background:#c0143c;color:#fff;border-radius:999px;
+    font-size:.62em;min-width:1.9em;padding:.35em .5em;text-align:center;border:2px solid #fff;
+  }
+  .stats{position:fixed;top:clamp(14px,5vh,48px);right:clamp(14px,3vw,48px);font-size:.95rem;color:var(--muted);display:flex;gap:14px;z-index:5;background:rgba(255,255,255,.8);padding:6px 12px;border-radius:999px}
+
+  /* ---------- modal ---------- */
+  #modal{position:fixed;inset:0;background:rgba(20,30,20,.45);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+  #modal.open{display:flex}
+  .card{position:relative;background:#fff;border-radius:22px;padding:24px;max-width:440px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 10px 36px rgba(0,0,0,.3);border:1.5px solid #111}
+  .card h2{margin:0 0 12px;font-size:1.5rem}
+  .card .x{position:absolute;top:10px;right:12px;border:none;background:none;font-size:1.7rem;cursor:pointer;color:#555;line-height:1}
+  .card label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);margin-bottom:10px}
+  .card input,.card select{font:inherit;color:var(--ink);padding:9px 11px;border-radius:10px;border:1.5px solid #cfd6cf;background:#fff}
+  .card input:focus,.card select:focus{outline:none;border-color:#3f8f4a}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{font-family:inherit;font-weight:700;font-size:1rem;line-height:1;padding:.8em 1.2em;border-radius:999px;border:1.5px solid #111;background:#fff;color:#111;cursor:pointer;box-shadow:0 4px 0 #111;width:100%;margin:2px 0 12px}
+  .btn.primary{background:#3f8f4a;color:#fff}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #111}
+  .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:6px 0 12px}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:#dfe5df}
+  .link{background:none;border:none;color:#a33;cursor:pointer;font-size:.8rem;padding:4px 0;text-decoration:underline}
+  .reveal{text-align:center}
+  .badge{display:inline-block;padding:3px 12px;border-radius:12px;font-size:.78rem;font-weight:700;color:#fff;margin-bottom:6px}
+  .word{font-size:2.2rem;margin:6px 0;text-align:center}
+  .meta{color:var(--muted);font-size:.85rem;text-align:center}
+  .def{margin:14px 0 4px;font-size:1.08rem}
+  .ex{color:var(--muted);font-style:italic;margin:4px 0 14px}
+  .hidden{display:none}
+  .learned-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .learned-list li{border:1.5px solid #e1e8e1;border-radius:12px;padding:10px 12px}
+  .learned-list b{font-size:1.05rem}
+  .learned-list span{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
+  .empty{color:var(--muted);text-align:center;padding:14px 0}
+
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2b1d;color:#fff;padding:10px 18px;border-radius:999px;font-size:.92rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:20;max-width:90vw;text-align:center}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<nav class="toolbar">
+  <button class="pill" id="addBtn">Add Word</button>
+  <button class="pill" id="studiedBtn">Studied Word<span class="count hidden" id="studiedCount">0</span></button>
+</nav>
+<div class="stats" id="stats"></div>
+
+<main class="stage" id="stage">
+  <img id="tree" src="assets/Tree.png" alt="Apple tree" draggable="false">
+  <img id="ground" src="assets/Ground.png" alt="" draggable="false">
+  <div id="items"></div>
+</main>
+
+<div id="modal"><div class="card" id="card"></div></div>
+<div id="toast"></div>
+
+<script>
+(() => {
+  // ---------- Word bank: [word, topic, form, meaning, example] ----------
+  const WORDS = [
+    ["serene","Nature","adjective","calm, peaceful, and untroubled","The lake was serene at dawn."],
+    ["verdant","Nature","adjective","green with grass or plants","The verdant valley stretched for miles."],
+    ["cascade","Nature","noun","a small waterfall, or something that falls in stages","A cascade of water tumbled over the rocks."],
+    ["meander","Nature","verb","to follow a winding course; to wander without hurry","The river meanders through the meadow."],
+    ["canopy","Nature","noun","the upper layer of branches in a forest","Sunlight filtered through the canopy."],
+    ["dormant","Nature","adjective","temporarily inactive, as plants in winter","The seeds stay dormant until spring."],
+    ["erode","Nature","verb","to gradually wear away","Waves erode the cliffs over time."],
+    ["jubilant","Emotions","adjective","extremely happy and triumphant","The crowd was jubilant after the win."],
+    ["melancholy","Emotions","noun","a gentle, lingering sadness","A quiet melancholy settled over her."],
+    ["empathize","Emotions","verb","to understand and share another person's feelings","It helps to empathize with your friends."],
+    ["apprehensive","Emotions","adjective","anxious that something bad may happen","He felt apprehensive before the interview."],
+    ["cherish","Emotions","verb","to hold dear and care for","I cherish the time with my family."],
+    ["resentment","Emotions","noun","bitter anger about unfair treatment","She tried not to feel resentment."],
+    ["content","Emotions","adjective","satisfied and at ease","He was content with a simple life."],
+    ["hypothesis","Science","noun","a testable explanation proposed before an experiment","Our hypothesis was that heat speeds up the reaction."],
+    ["correlate","Science","verb","to have a mutual relationship or connection","Sleep and test scores tend to correlate."],
+    ["empirical","Science","adjective","based on observation or experiment, not theory","The study offers empirical evidence."],
+    ["variable","Science","noun","a factor that can change in an experiment","Temperature was the only variable."],
+    ["synthesize","Science","verb","to combine parts into a new whole","Plants synthesize sugar from light."],
+    ["negligible","Science","adjective","so small it is not worth considering","The error was negligible."],
+    ["anomaly","Science","noun","something that deviates from what is normal","The data contained one strange anomaly."],
+    ["mundane","Everyday","adjective","ordinary and lacking excitement","He did the mundane chores first."],
+    ["procrastinate","Everyday","verb","to delay doing something you should do","Don't procrastinate on your homework."],
+    ["routine","Everyday","noun","a regular, fixed way of doing things","My morning routine starts with tea."],
+    ["tedious","Everyday","adjective","long and boring","Filling out forms is tedious."],
+    ["declutter","Everyday","verb","to remove unnecessary items from a space","I'll declutter my desk this weekend."],
+    ["errand","Everyday","noun","a short trip to do a small task","I ran an errand to the post office."],
+    ["spontaneous","Everyday","adjective","done on impulse, without planning","We took a spontaneous road trip."],
+    ["negotiate","Business","verb","to discuss in order to reach an agreement","They negotiate the contract terms."],
+    ["revenue","Business","noun","income a company earns from its activities","Revenue grew by ten percent."],
+    ["lucrative","Business","adjective","producing a lot of money","It was a lucrative deal."],
+    ["delegate","Business","verb","to give a task to someone else","A good leader knows when to delegate."],
+    ["stakeholder","Business","noun","a person or group with an interest in a project","Every stakeholder attended the meeting."],
+    ["scalable","Business","adjective","able to grow without losing efficiency","The startup built a scalable app."],
+    ["itinerary","Travel","noun","a planned route or schedule for a trip","Our itinerary includes three cities."],
+    ["embark","Travel","verb","to begin a journey or a new venture","They embark on Monday morning."],
+    ["picturesque","Travel","adjective","visually charming, like a picture","We stayed in a picturesque village."],
+    ["wander","Travel","verb","to walk around without a fixed goal","We wander the old streets."],
+    ["souvenir","Travel","noun","an item kept as a reminder of a place","She bought a souvenir from Hanoi."],
+    ["remote","Travel","adjective","far away and difficult to reach","They hiked to a remote cabin."]
+  ];
+
+  const STAGES = [
+    {name:"Leaf",    color:"#4f9d3a", note:"First look"},
+    {name:"Blossom", color:"#e07a9c", note:"Second look"},
+    {name:"Apple",   color:"#c0143c", note:"Final look"}
+  ];
+  const SPEEDS = {
+    demo:   [15e3, 15e3, 15e3],
+    study:  [10*60e3, 60*60e3, 3*60*60e3],
+    spaced: [864e5, 3*864e5, 7*864e5]
+  };
+
+  // Image files and sizes (width in design pixels on the 1366x768 canvas)
+  const IMG_TREE   = ["LeafOnTree","BlossomOnTree","AppleOnTree"];
+  const IMG_GROUND = ["LeafOnGround","BlossomOnGround","AppleOnGround"];
+  const W_TREE     = [36, 52, 52];
+  const W_GROUND   = [72, 52, 54];
+
+  // Where fruit can hang on the tree (design pixels on the 1366x768 canvas)
+  const SLOTS = [
+    [691,98],[768,52],[579,114],[494,157],[415,219],[530,194],
+    [731,163],[818,142],[930,194],[899,263],[468,250],[629,163]
+  ];
+  const KEY = "wordOrchard.v1";
+
+  // ---------- State ----------
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e){ return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
+  let words   = load(KEY, []);
+  let learned = load(KEY + ".learned", []);
+  const save = () => { store(KEY, words); store(KEY + ".learned", learned); };
+
+  // ---------- Elements ----------
+  const $ = id => document.getElementById(id);
+  const itemsEl = $("items"), toastEl = $("toast"), modal = $("modal"), card = $("card");
+
+  // ---------- Helpers ----------
+  const px = (x, y) => [x / 13.66, y / 7.68];       // design px -> percent of stage
+  const pw = w => w / 13.66;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add("show");
+    clearTimeout(toast.t); toast.t = setTimeout(()=>toastEl.classList.remove("show"), 2800);
+  }
+  function fmt(ms){
+    const s = Math.max(0, Math.ceil(ms/1000));
+    const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60), sec = s%60;
+    if (d) return `${d}d ${h}h`;
+    if (h) return `${h}h ${m}m`;
+    if (m) return `${m}m ${sec}s`;
+    return `${sec}s`;
+  }
+  function freeSlot(){
+    const used = new Set(words.filter(w=>w.stage<3).map(w=>w.slot));
+    const free = SLOTS.map((_,i)=>i).filter(i=>!used.has(i));
+    return free.length ? free[Math.floor(Math.random()*free.length)] : -1;
+  }
+  function plant(word, def, ex, speed){
+    word = word.trim();
+    if(!word){ toast("Type a word first 🙂"); return false; }
+    if(words.some(w=>w.word.toLowerCase()===word.toLowerCase())){ toast("That word is already in the orchard."); return false; }
+    const slot = freeSlot();
+    if(slot<0){ toast("The tree is full! Pick up fallen fruit to make room."); return false; }
+    const w = {id: Date.now()+Math.random().toString(36).slice(2,6), word, def: def||"", ex: ex||"",
+               slot, stage:0, stageStart:Date.now(), dur: SPEEDS[speed] || SPEEDS.spaced, pending:[]};
+    words.push(w); save(); update(true);
+    toast("A new leaf sprouts 🌱");
+    if(!w.def) lookup(w);
+    return true;
+  }
+  async function lookup(w){
+    try{
+      const r = await fetch("https://api.dictionaryapi.dev/v2/entries/en/"+encodeURIComponent(w.word));
+      if(!r.ok) throw 0;
+      const j = await r.json();
+      const m = j[0].meanings[0], d = m.definitions[0];
+      w.def = `(${m.partOfSpeech}) ${d.definition}`;
+      if(d.example) w.ex = d.example;
+    }catch(e){
+      w.def = "No definition found. Look it up and make it your own!";
+    }
+    save();
+  }
+
+  // ---------- Growth logic ----------
+  function advance(){
+    const now = Date.now(); let changed = false;
+    for(const w of words){
+      while(w.stage<3 && now >= w.stageStart + w.dur[w.stage]){
+        w.stageStart += w.dur[w.stage];
+        w.pending.push(w.stage);
+        w.stage++;
+        changed = true;
+      }
+    }
+    if(changed) save();
+    return changed;
+  }
+
+  // ---------- Drawing ----------
+  let lastSig = "";
+  function render(force){
+    const sig = JSON.stringify(words.map(w=>[w.id,w.slot,w.stage,w.pending.length])) + learned.length;
+    if(!force && sig===lastSig) return;
+    lastSig = sig;
+
+    let s = "";
+    for(const w of words){
+      if(w.stage>=3) continue;
+      const [x,y] = px(...SLOTS[w.slot]);
+      const delay = -((w.slot*0.77)%4.5).toFixed(2);
+      s += `<img class="item tree-item" src="assets/${IMG_TREE[w.stage]}.png" alt="${STAGES[w.stage].name} on the tree" draggable="false"
+              data-kind="tree" data-id="${w.id}" style="left:${x}%;top:${y}%;width:${pw(W_TREE[w.stage])}%;animation-delay:${delay}s">`;
+    }
+    let gi = 0;
+    for(const w of words){
+      for(const st of w.pending){
+        const gx = 90 + (gi*96) % 1190, row = Math.floor(gi*96/1190) % 3;
+        const [x,y] = px(gx, 652 + row*26);
+        s += `<img class="item ground-item" src="assets/${IMG_GROUND[st]}.png" alt="Fallen ${STAGES[st].name.toLowerCase()}" draggable="false"
+                data-kind="ground" data-id="${w.id}" data-stage="${st}" style="left:${x}%;top:${y}%;width:${pw(W_GROUND[st])}%">`;
+        gi++;
+      }
+    }
+    itemsEl.innerHTML = s;
+
+    const growing = words.filter(w=>w.stage<3).length;
+    const fallen = words.reduce((n,w)=>n+w.pending.length,0);
+    $("stats").innerHTML = `<span>🌳 ${growing} growing</span><span>🍂 ${fallen} waiting</span>`;
+    const c = $("studiedCount");
+    c.textContent = learned.length; c.classList.toggle("hidden", learned.length===0);
+  }
+  function update(force){ advance(); render(force); }
+
+  // ---------- Modal helpers ----------
+  function openModal(node){ card.replaceChildren(...(Array.isArray(node)?node:[node])); modal.classList.add("open"); }
+  function closeModal(){ modal.classList.remove("open"); }
+  modal.addEventListener("click", e=>{ if(e.target===modal) closeModal(); });
+  document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeModal(); });
+  function el(tag, props = {}, ...kids){
+    const n = document.createElement(tag);
+    for(const [k,v] of Object.entries(props)){
+      if(k==="class") n.className = v; else if(k==="text") n.textContent = v;
+      else if(k.startsWith("on")) n[k] = v; else n.setAttribute(k, v);
+    }
+    n.append(...kids); return n;
+  }
+
+  // ---------- Add Word panel ----------
+  function openAdd(){
+    const topics = ["Any", ...new Set(WORDS.map(w=>w[1]))];
+    const forms  = ["Any", "noun", "verb", "adjective"];
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <button class="x" aria-label="Close">×</button>
+      <h2>Plant a word 🌱</h2>
+      <label>Your word<input id="wordInput" placeholder="e.g. resilient" autocomplete="off"></label>
+      <label>Meaning (optional)<input id="defInput" placeholder="Looked up automatically if blank" autocomplete="off"></label>
+      <button class="btn primary" id="plantBtn">Plant it</button>
+      <div class="or">or let the orchard choose</div>
+      <div class="grid2">
+        <label>Topic<select id="topicSel"></select></label>
+        <label>Word type<select id="formSel"></select></label>
+      </div>
+      <button class="btn" id="randomBtn">🎲 Random word</button>
+      <label>Growth speed
+        <select id="speedSel">
+          <option value="demo">Demo (15 sec per stage)</option>
+          <option value="study">Study session (10 min / 1 h / 3 h)</option>
+          <option value="spaced">Spaced (1 day / 3 days / 7 days)</option>
+        </select>
+      </label>
+      <button class="link" id="resetBtn">Clear the whole orchard</button>`;
+    openModal(wrap);
+    const q = id => wrap.querySelector("#"+id);
+    q("topicSel").innerHTML = topics.map(t=>`<option>${t}</option>`).join("");
+    q("formSel").innerHTML  = forms.map(t=>`<option>${t}</option>`).join("");
+    q("speedSel").value = load(KEY+".speed", "spaced");
+    q("speedSel").onchange = () => store(KEY+".speed", q("speedSel").value);
+    wrap.querySelector(".x").onclick = closeModal;
+    q("plantBtn").onclick = () => {
+      if(plant(q("wordInput").value, q("defInput").value.trim(), "", q("speedSel").value)) closeModal();
+    };
+    q("wordInput").addEventListener("keydown", e=>{ if(e.key==="Enter") q("plantBtn").click(); });
+    q("randomBtn").onclick = () => {
+      const t = q("topicSel").value, f = q("formSel").value;
+      const taken = new Set(words.map(w=>w.word.toLowerCase()));
+      const pool = WORDS.filter(w=>(t==="Any"||w[1]===t)&&(f==="Any"||w[2]===f)&&!taken.has(w[0]));
+      if(!pool.length) return toast("No new words for that combination. Try another topic or type your own!");
+      const [word,,form,def,ex] = pool[Math.floor(Math.random()*pool.length)];
+      if(plant(word, `(${form}) ${def}`, ex, q("speedSel").value)) closeModal();
+    };
+    q("resetBtn").onclick = () => {
+      if(!confirm("Remove every word, including your studied words?")) return;
+      words = []; learned = []; save(); closeModal(); update(true);
+    };
+    q("wordInput").focus();
+  }
+
+  // ---------- Studied Word panel ----------
+  function openStudied(){
+    const list = el("ul", {class:"learned-list"});
+    for(const l of [...learned].reverse()){
+      list.append(el("li", {}, el("b", {text:l.word}), el("span", {text:l.def || ""})));
+    }
+    openModal([
+      el("button", {class:"x", "aria-label":"Close", text:"×", onclick:closeModal}),
+      el("h2", {text:`Studied words (${learned.length})`}),
+      learned.length ? list : el("p", {class:"empty", text:"No fully studied words yet. Pick up each word's apple to finish it!"})
+    ]);
+  }
+
+  // ---------- Reveal card ----------
+  function openReveal(w, stage){
+    const st = STAGES[stage];
+    const badge = el("span", {class:"badge", text:`${st.name} · ${st.note}`});
+    badge.style.background = st.color;
+    const def = el("div", {class:"def", text: w.def || "Still looking up the meaning…"});
+    const ex  = el("div", {class:"ex", text: w.ex ? `“${w.ex}”` : ""});
+    const reveal = el("div", {class:"hidden"}, def, ex);
+    const showBtn = el("button", {class:"btn", text:"Show meaning"});
+    const gotBtn  = el("button", {class:"btn primary hidden", text:"Got it ✔"});
+    showBtn.onclick = () => {
+      def.textContent = w.def || "No definition yet.";
+      reveal.classList.remove("hidden"); showBtn.classList.add("hidden"); gotBtn.classList.remove("hidden");
+    };
+    gotBtn.onclick = () => {
+      const i = w.pending.indexOf(stage); if(i>=0) w.pending.splice(i,1);
+      if(w.stage>=3 && w.pending.length===0){
+        words = words.filter(x=>x!==w);
+        learned.push({word:w.word, def:w.def, ex:w.ex, date:Date.now()});
+        toast("🍎 Fully studied! Added to Studied Word.");
+      }
+      save(); closeModal(); update(true);
+    };
+    const top = el("div", {class:"reveal"}, badge);
+    openModal([
+      el("button", {class:"x", "aria-label":"Close", text:"×", onclick:closeModal}),
+      top,
+      el("div", {class:"word", text:w.word}),
+      el("div", {class:"meta", text:"Try to recall the meaning first!"}),
+      reveal, showBtn, gotBtn
+    ]);
+  }
+
+  // ---------- Interactions ----------
+  itemsEl.addEventListener("click", e=>{
+    const t = e.target.closest("[data-kind]"); if(!t) return;
+    const w = words.find(x=>x.id===t.dataset.id); if(!w) return;
+    if(t.dataset.kind==="tree"){
+      const left = w.stageStart + w.dur[w.stage] - Date.now();
+      const next = ["leaf falls","blossom falls","apple falls"][w.stage];
+      toast(`Still growing. This ${next} in ${fmt(left)}.`);
+    } else {
+      openReveal(w, +t.dataset.stage);
+    }
+  });
+  $("addBtn").onclick = openAdd;
+  $("studiedBtn").onclick = openStudied;
+
+  update(true);
+  setInterval(()=>update(false), 1000);
+})();
+</script>
+</body>
+</html>
